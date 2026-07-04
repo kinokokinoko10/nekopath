@@ -74,6 +74,7 @@
     <ClCompile Include="src\watcher.cpp" />
     <ClCompile Include="src\explorer_path.cpp" />
     <ClCompile Include="src\injector.cpp" />
+    <ClCompile Include="src\inproc_inject.cpp" />
     <ClCompile Include="src\tray.cpp" />
     <ClCompile Include="src\startup.cpp" />
   </ItemGroup>
@@ -86,6 +87,8 @@
     <ClInclude Include="src\watcher.h" />
     <ClInclude Include="src\explorer_path.h" />
     <ClInclude Include="src\injector.h" />
+    <ClInclude Include="src\inproc_inject.h" />
+    <ClInclude Include="src\nekopath_ipc.h" />
     <ClInclude Include="src\tray.h" />
     <ClInclude Include="src\startup.h" />
   </ItemGroup>

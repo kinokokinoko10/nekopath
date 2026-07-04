@@ -2,6 +2,7 @@
 #include <shlwapi.h>
 #include <string>
 #include "injector.h"
+#include "inproc_inject.h"
 
 #pragma comment(lib, "Shlwapi.lib")
 
@@ -186,6 +187,16 @@ void InjectPath(HWND hwndDialog, const std::wstring& path)
 
     DBGLOGF(L"InjectPath: hwnd=%p path=%s", (void*)hwndDialog, path.c_str());
 
+    // Preferred: in-process navigation via injected helper DLL. Instant and
+    // flicker-free (IShellBrowser::BrowseObject). Falls back to the keyboard
+    // address-bar method if injection is not possible (e.g. protected process).
+    if (InjectInProcess(hwndDialog, path))
+    {
+        DBGLOG(L"InjectPath: in-process navigation succeeded");
+        return;
+    }
+
+    DBGLOG(L"InjectPath: in-process unavailable, falling back to address bar");
     if (InjectViaAddressBar(hwndDialog, path))
         DBGLOG(L"InjectPath: address bar navigation succeeded");
     else
