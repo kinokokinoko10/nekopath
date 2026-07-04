@@ -1,0 +1,23 @@
+# Build output
+x64/
+Debug/
+Release/
+[Bb]in/
+[Oo]bj/
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.res
+*.tlog
+*.log
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.vcxproj.user
+*.aps
+
+# Stray test files
+新規 テキスト ドキュメント.txt
