@@ -1,4 +1,4 @@
-#include <windows.h>
+﻿#include <windows.h>
 #include "watcher.h"
 #include "explorer_path.h"
 #include "injector.h"
@@ -61,11 +61,22 @@ bool Watcher::IsFileDialog(HWND hwnd)
     return false;
 }
 
-bool Watcher::IsExplorer(HWND hwnd)
+// Map any Explorer-related window to its top-level frame (CabinetWClass).
+// Switching to a Win11 tabbed Explorer sometimes raises a foreground event for
+// the active tab (ShellTabWindowClass) rather than the frame, so we accept both
+// and normalise to the frame that GetExplorerPath expects.
+static HWND ExplorerFrame(HWND hwnd)
 {
     wchar_t cls[64] = {};
     GetClassNameW(hwnd, cls, 64);
-    return wcscmp(cls, L"CabinetWClass") == 0;
+    if (wcscmp(cls, L"CabinetWClass") == 0)        return hwnd;
+    if (wcscmp(cls, L"ShellTabWindowClass") == 0)  return GetAncestor(hwnd, GA_ROOT);
+    return nullptr;
+}
+
+bool Watcher::IsExplorer(HWND hwnd)
+{
+    return ExplorerFrame(hwnd) != nullptr;
 }
 
 void Watcher::Reset()
@@ -76,6 +87,25 @@ void Watcher::Reset()
     // m_candidatePath is intentionally NOT cleared on reset
     // so it remains available for the next dialog that opens
     DBGLOG(L"Reset");
+}
+
+// Resolve the folder to inject. We re-query the last Explorer's CURRENT folder
+// live, because the user typically focuses Explorer and *then* navigates to the
+// target inside it -- and in-Explorer navigation raises no foreground event, so
+// the value cached at focus time is stale. Fall back to the cached path if the
+// live query fails (Explorer closed, virtual folder, etc.).
+std::wstring Watcher::ResolveTargetPath()
+{
+    if (m_lastExplorerFrame && IsWindow(m_lastExplorerFrame))
+    {
+        std::wstring live = GetExplorerPath(m_lastExplorerFrame);
+        if (!live.empty())
+        {
+            DBGLOGF(L"ResolveTargetPath: live=%s", live.c_str());
+            return live;
+        }
+    }
+    return m_candidatePath;
 }
 
 void Watcher::OnForeground(HWND hwnd)
@@ -89,10 +119,12 @@ void Watcher::OnForeground(HWND hwnd)
     DBGLOGF(L"OnForeground: hwnd=%p class=%s title=%s state=%d", (void*)hwnd, dbgCls, dbgTitle, (int)m_state);
 
     // Always cache Explorer path regardless of current state.
-    // This handles the "Explorer first, then dialog" workflow.
-    if (IsExplorer(hwnd))
+    // This handles the "Explorer first, then dialog" workflow, and accepts both
+    // the frame (CabinetWClass) and the active tab (ShellTabWindowClass).
+    if (HWND frame = ExplorerFrame(hwnd))
     {
-        std::wstring path = GetExplorerPath(hwnd);
+        m_lastExplorerFrame = frame;
+        std::wstring path = GetExplorerPath(frame);
         if (!path.empty())
         {
             m_candidatePath = path;
@@ -114,9 +146,11 @@ void Watcher::OnForeground(HWND hwnd)
             m_dialogHwnd = hwnd;
             if (!m_candidatePath.empty())
             {
-                // Explorer was visited before the dialog opened: inject immediately
-                DBGLOGF(L"OnForeground: Idle dialog detected with candidate path=%s, injecting", m_candidatePath.c_str());
-                InjectPath(m_dialogHwnd, m_candidatePath);
+                // Explorer was visited before the dialog opened: inject the
+                // Explorer's current folder immediately.
+                std::wstring target = ResolveTargetPath();
+                DBGLOGF(L"OnForeground: Idle dialog detected, injecting path=%s", target.c_str());
+                InjectPath(m_dialogHwnd, target);
                 m_candidatePath.clear();
                 Reset();
             }
@@ -154,8 +188,9 @@ void Watcher::OnForeground(HWND hwnd)
     case State::Stage2:
         if (hwnd == m_dialogHwnd)
         {
-            DBGLOGF(L"OnForeground: Stage2 inject path=%s", m_savedPath.c_str());
-            InjectPath(m_dialogHwnd, m_savedPath);
+            std::wstring target = ResolveTargetPath();
+            DBGLOGF(L"OnForeground: Stage2 inject path=%s", target.c_str());
+            InjectPath(m_dialogHwnd, target);
             Reset();
         }
         else if (IsExplorer(hwnd))
